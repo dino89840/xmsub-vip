@@ -72,7 +72,7 @@ main{padding:14px}
     <input id="fsurl" type="url" placeholder="Paste mp4 link here...">
     <button id="fscheck">Check</button>
     <div id="fsresult"></div>
-    <div id="fsnote">Note: some hosts block browser checking (CORS). If that happens the result is "cannot check" — it does not mean fast start is missing. You can also pick the mp4 file from your phone below.</div>
+    <div id="fsnote">Link is checked on the server, so CORS-blocked hosts (R2/Wasabi) work too. You can also pick the mp4 file from your phone below.</div>
     <input id="fsfile" type="file" accept="video/mp4,.mp4">
   </div>
 </div>
@@ -221,6 +221,10 @@ document.getElementById('fscheck').onclick=async()=>{
   const url=document.getElementById('fsurl').value.trim();
   if(!url){ fsResult.textContent='Paste a link first.'; return; }
   fsResult.textContent='Checking...';
+  try{
+    const api=await fetch('https://movies.opik.net/api/faststart?url='+encodeURIComponent(url));
+    if(api.ok){ const j=await api.json(); if(j.fast!==null){ showFs({fast:j.fast,seen:j.boxes||[]}); return; } }
+  }catch(e){}
   try{
     const resp=await fetch(url,{headers:{'Range':'bytes=0-8388607'}});
     if(!resp.ok && resp.status!==206) throw new Error('HTTP '+resp.status);
