@@ -52,8 +52,9 @@ const grid=document.getElementById('grid'), statusEl=document.getElementById('st
       moreBtn=document.getElementById('more'), meta=document.getElementById('meta'), q=document.getElementById('q');
 
 function isVip(x){
-  const links=(x.resource_links||[]).map(l=>l.resource_link||'');
-  return links.length===0 || links.every(u=>u.includes('t.me/')||u.includes('telegram'));
+  // True VIP ONLY on xxxmmsub = no resource_links at all (badge item ROE 583).
+  // Telegram/megaup links = free titles (IPZZ 965, JQJ 007, START 684).
+  return !(x.resource_links && x.resource_links.length);
 }
 function normalize(x){
   return {t:x.title||'', img:x.cover_img||'', c:(x.country&&x.country.name)||'', d:(x.created_at||'').slice(0,10)};
