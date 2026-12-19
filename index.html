@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>xmsub VIP</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b0b10;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:10;background:rgba(11,11,16,.96);padding:14px 14px 10px;border-bottom:1px solid #262633}
+h1{margin:0 0 10px;font-size:22px}h1 span{color:#f5c518}
+.tabs{display:flex;gap:8px;flex-wrap:wrap}
+.tab{border:1px solid #3a3a4d;background:#171722;color:#ddd;padding:9px 16px;border-radius:999px;font-size:15px;cursor:pointer}
+.tab.active{background:#e50914;border-color:#e50914;color:#fff;font-weight:700}
+.row{display:flex;gap:8px;margin-top:10px;align-items:center}
+#q{flex:1;min-width:0;background:#171722;border:1px solid #3a3a4d;color:#fff;border-radius:999px;padding:10px 16px;font-size:15px;outline:none}
+#meta{color:#9a9ab0;font-size:13px;white-space:nowrap}
+main{padding:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
+@media(max-width:520px){.grid{grid-template-columns:repeat(3,1fr);gap:10px}}
+.card{background:#15151f;border-radius:12px;overflow:hidden}
+.card img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#222}
+.card .t{padding:8px;font-size:13px;line-height:1.35;word-break:break-word;min-height:44px}
+.card .d{padding:0 8px 8px;color:#8b8ba3;font-size:11px}
+.badge{display:inline-block;background:#f5c518;color:#111;font-weight:800;font-size:10px;border-radius:4px;padding:1px 5px;margin-left:5px;vertical-align:1px}
+#more{display:block;margin:22px auto;background:#e50914;color:#fff;border:0;border-radius:999px;padding:12px 30px;font-size:15px;font-weight:700;cursor:pointer}
+#status{text-align:center;color:#9a9ab0;padding:26px 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>xmsub <span>VIP</span></h1>
+  <div class="tabs">
+    <button class="tab active" data-c="Japan">Japan</button>
+    <button class="tab" data-c="China">China</button>
+    <button class="tab" data-c="Other">USA</button>
+  </div>
+  <div class="row">
+    <input id="q" type="search" placeholder="Search title...">
+    <div id="meta"></div>
+  </div>
+</header>
+<main>
+  <div id="status">Loading...</div>
+  <div class="grid" id="grid"></div>
+  <button id="more" hidden>Load more</button>
+</main>
+<script>
+const API='https://api.xxxmmsub.com/api/items';
+let ALL=[], country='Japan', shown=0;
+const PAGE=60;
+const grid=document.getElementById('grid'), statusEl=document.getElementById('status'),
+      moreBtn=document.getElementById('more'), meta=document.getElementById('meta'), q=document.getElementById('q');
+
+function isVip(x){
+  const links=(x.resource_links||[]).map(l=>l.resource_link||'');
+  return links.length===0 || links.every(u=>u.includes('t.me/')||u.includes('telegram'));
+}
+function normalize(x){
+  return {t:x.title||'', img:x.cover_img||'', c:(x.country&&x.country.name)||'', d:(x.created_at||'').slice(0,10)};
+}
+async function fetchLive(){
+  let page=1, last=1, out=[];
+  do{
+    const r=await fetch(API+'?per_page=500&page='+page);
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const j=await r.json();
+    last=j.last_page||1;
+    out=out.concat((j.data||[]).filter(x=>isVip(x)&&['Japan','China','Other'].includes(x.country&&x.country.name)).map(normalize));
+    statusEl.textContent='Loading... '+page+' / '+last;
+    page++;
+  }while(page<=last);
+  out.sort((a,b)=>b.d.localeCompare(a.d));
+  return out;
+}
+async function load(){
+  // fallback first so the page is never empty, then live data replaces it
+  try{
+    const r=await fetch('data.json');
+    if(r.ok){ ALL=await r.json(); render(true); }
+  }catch(e){}
+  try{
+    ALL=await fetchLive();
+    render(true);
+  }catch(e){
+    if(!ALL.length) statusEl.textContent='Load failed. Please refresh.';
+    else render(true);
+  }
+}
+function filtered(){
+  const s=q.value.trim().toLowerCase();
+  return ALL.filter(x=>x.c===country && (!s || x.t.toLowerCase().includes(s)));
+}
+function render(reset){
+  if(reset){ shown=0; grid.innerHTML=''; }
+  const list=filtered();
+  meta.textContent=list.length.toLocaleString()+' titles';
+  statusEl.style.display=list.length?'none':'block';
+  if(!list.length && ALL.length) statusEl.textContent='No titles found.';
+  const slice=list.slice(shown,shown+PAGE);
+  const frag=document.createDocumentFragment();
+  for(const x of slice){
+    const card=document.createElement('div'); card.className='card';
+    const img=document.createElement('img');
+    img.loading='lazy'; img.src=x.img; img.alt=x.t;
+    img.onerror=()=>{img.style.visibility='hidden';};
+    const t=document.createElement('div'); t.className='t';
+    t.textContent=x.t;
+    const b=document.createElement('span'); b.className='badge'; b.textContent='VIP';
+    t.appendChild(b);
+    const d=document.createElement('div'); d.className='d'; d.textContent=x.d;
+    card.append(img,t,d);
+    frag.appendChild(card);
+  }
+  grid.appendChild(frag);
+  shown+=slice.length;
+  moreBtn.hidden=shown>=list.length;
+}
+document.querySelectorAll('.tab').forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    country=btn.dataset.c;
+    render(true);
+    window.scrollTo(0,0);
+  };
+});
+q.addEventListener('input',()=>render(true));
+moreBtn.onclick=()=>render(false);
+load();
+</script>
+</body>
+</html>
