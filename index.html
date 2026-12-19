@@ -32,6 +32,14 @@ main{padding:14px}
 .badge{display:inline-block;background:#f5c518;color:#111;font-weight:800;font-size:10px;border-radius:4px;padding:1px 5px;margin-left:5px;vertical-align:1px}
 #more{display:block;margin:22px auto;background:#e50914;color:#fff;border:0;border-radius:999px;padding:12px 30px;font-size:15px;font-weight:700;cursor:pointer}
 #status{text-align:center;color:#9a9ab0;padding:26px 10px}
+#fast{position:fixed;inset:0;z-index:50;background:#0b0b10;overflow-y:auto;padding:16px}
+#fast[hidden]{display:none}
+.fast-wrap{max-width:640px;margin:0 auto}
+#fsurl{width:100%;background:#171722;border:1px solid #3a3a4d;color:#fff;border-radius:12px;padding:14px;font-size:15px;outline:none}
+#fscheck{display:block;width:100%;margin-top:12px;background:#e50914;color:#fff;border:0;border-radius:999px;padding:14px;font-size:16px;font-weight:700;cursor:pointer}
+#fsresult{margin-top:18px;font-size:18px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+#fsnote{color:#9a9ab0;font-size:13px;line-height:1.6;margin-top:14px}
+#fsfile{margin-top:16px;color:#ddd}
 </style>
 </head>
 <body>
@@ -41,6 +49,7 @@ main{padding:14px}
     <button class="tab active" data-c="Japan">Japan</button>
     <button class="tab" data-c="China">China</button>
     <button class="tab" data-c="Other">USA</button>
+    <button class="tab" id="fasttab">Fast Start</button>
   </div>
   <div class="row">
     <input id="q" type="search" placeholder="Search title...">
@@ -54,6 +63,17 @@ main{padding:14px}
     <h2 id="dtitle"></h2>
     <div id="ddate"></div>
     <p id="dsyn"></p>
+  </div>
+</div>
+<div id="fast" hidden>
+  <div class="fast-wrap">
+    <button id="fastback" style="background:#171722;border:1px solid #3a3a4d;color:#fff;border-radius:999px;padding:10px 20px;font-size:16px;cursor:pointer;margin-bottom:16px">&larr; Back</button>
+    <h2>Fast Start Check</h2>
+    <input id="fsurl" type="url" placeholder="Paste mp4 link here...">
+    <button id="fscheck">Check</button>
+    <div id="fsresult"></div>
+    <div id="fsnote">Note: some hosts block browser checking (CORS). If that happens the result is "cannot check" — it does not mean fast start is missing. You can also pick the mp4 file from your phone below.</div>
+    <input id="fsfile" type="file" accept="video/mp4,.mp4">
   </div>
 </div>
 <main>
@@ -86,8 +106,16 @@ function openDetail(x){
   document.getElementById('dsyn').textContent=x.s||'';
   document.getElementById('detail').hidden=false;
   document.getElementById('detail').scrollTop=0;
+  if(!(history.state&&history.state.detail)) history.pushState({detail:true},'','#detail');
 }
-document.getElementById('back').onclick=()=>{document.getElementById('detail').hidden=true;};
+document.getElementById('back').onclick=()=>{
+  if(history.state&&history.state.detail) history.back();
+  else document.getElementById('detail').hidden=true;
+};
+window.addEventListener('popstate',()=>{
+  document.getElementById('detail').hidden=true;
+  document.getElementById('fast').hidden=true;
+});
 function normalize(x){
   return {t:x.title||'', img:x.cover_img||'', c:(x.country&&x.country.name)||'', d:(x.created_at||'').slice(0,10), s:stripHtml(x.short_description||x.full_description||'')};
 }
@@ -160,6 +188,71 @@ document.querySelectorAll('.tab').forEach(btn=>{
 });
 q.addEventListener('input',()=>render(true));
 moreBtn.onclick=()=>render(false);
+// Fast start checker
+const fastEl=document.getElementById('fast'), fsResult=document.getElementById('fsresult');
+document.getElementById('fasttab').onclick=()=>{
+  fastEl.hidden=false; fastEl.scrollTop=0;
+  if(!(history.state&&history.state.fast)) history.pushState({fast:true},'','#faststart');
+};
+document.getElementById('fastback').onclick=()=>{
+  if(history.state&&history.state.fast) history.back(); else fastEl.hidden=true;
+};
+function checkBoxes(buf){
+  const dv=new DataView(buf); let off=0; const seen=[];
+  while(off+8<=buf.byteLength){
+    let size=dv.getUint32(off);
+    const type=String.fromCharCode(...new Uint8Array(buf,off+4,4));
+    seen.push(type);
+    if(type==='moov') return {fast:true,seen};
+    if(type==='mdat') return {fast:false,seen};
+    if(size===1){ if(off+16>buf.byteLength) break; size=Number(dv.getBigUint64(off+8)); }
+    else if(size===0){ break; }
+    if(size<8) break;
+    off+=size;
+  }
+  return {fast:null,seen};
+}
+function showFs(r){
+  if(r.fast===true) fsResult.textContent='\u2705 Fast start: YES\n(moov is before mdat)';
+  else if(r.fast===false) fsResult.textContent='\u274C Fast start: NO\n(mdat comes before moov)';
+  else fsResult.textContent='\u26A0\uFE0F Cannot tell from the first part of the file. Boxes seen: '+(r.seen.join(', ')||'none');
+}
+document.getElementById('fscheck').onclick=async()=>{
+  const url=document.getElementById('fsurl').value.trim();
+  if(!url){ fsResult.textContent='Paste a link first.'; return; }
+  fsResult.textContent='Checking...';
+  try{
+    const resp=await fetch(url,{headers:{'Range':'bytes=0-8388607'}});
+    if(!resp.ok && resp.status!==206) throw new Error('HTTP '+resp.status);
+    let buf;
+    if(resp.body && resp.body.getReader){
+      const reader=resp.body.getReader(); const chunks=[]; let total=0;
+      while(total<8388608){
+        const {done,value}=await reader.read();
+        if(done) break;
+        chunks.push(value); total+=value.length;
+        const merged=new Uint8Array(total); let o=0;
+        for(const c of chunks){ merged.set(c,o); o+=c.length; }
+        const r=checkBoxes(merged.buffer);
+        if(r.fast!==null){ try{reader.cancel();}catch(e){} showFs(r); return; }
+      }
+      const merged=new Uint8Array(total); let o=0;
+      for(const c of chunks){ merged.set(c,o); o+=c.length; }
+      buf=merged.buffer;
+    }else{
+      buf=await resp.arrayBuffer();
+    }
+    showFs(checkBoxes(buf));
+  }catch(e){
+    fsResult.textContent='\u26A0\uFE0F Cannot check this link from the browser ('+e.message+').\nThe host may block browser checking (CORS) or the link may be expired. This does NOT mean fast start is missing.';
+  }
+};
+document.getElementById('fsfile').addEventListener('change',async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  fsResult.textContent='Checking file...';
+  const buf=await f.slice(0,8388608).arrayBuffer();
+  showFs(checkBoxes(buf));
+});
 load();
 </script>
 </body>
