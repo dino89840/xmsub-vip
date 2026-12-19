@@ -17,7 +17,15 @@ h1{margin:0 0 10px;font-size:22px}h1 span{color:#f5c518}
 main{padding:14px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
 @media(max-width:520px){.grid{grid-template-columns:repeat(3,1fr);gap:10px}}
-.card{background:#15151f;border-radius:12px;overflow:hidden}
+.card{background:#15151f;border-radius:12px;overflow:hidden;cursor:pointer}
+#detail{position:fixed;inset:0;z-index:50;background:#0b0b10;overflow-y:auto;padding:16px}
+#detail[hidden]{display:none}
+#back{background:#171722;border:1px solid #3a3a4d;color:#fff;border-radius:999px;padding:10px 20px;font-size:16px;cursor:pointer;margin-bottom:16px}
+.detail-wrap{max-width:640px;margin:0 auto}
+#dimg{width:100%;max-width:420px;display:block;margin:0 auto;border-radius:14px}
+#dtitle{font-size:24px;margin:18px 0 6px;text-align:center}
+#ddate{color:#8b8ba3;text-align:center;font-size:13px}
+#dsyn{white-space:pre-wrap;line-height:1.7;font-size:16px;margin-top:18px}
 .card img{width:100%;aspect-ratio:2/3;object-fit:cover;display:block;background:#222}
 .card .t{padding:8px;font-size:13px;line-height:1.35;word-break:break-word;min-height:44px}
 .card .d{padding:0 8px 8px;color:#8b8ba3;font-size:11px}
@@ -39,6 +47,15 @@ main{padding:14px}
     <div id="meta"></div>
   </div>
 </header>
+<div id="detail" hidden>
+  <div class="detail-wrap">
+    <button id="back">&larr; Back</button>
+    <img id="dimg" alt="">
+    <h2 id="dtitle"></h2>
+    <div id="ddate"></div>
+    <p id="dsyn"></p>
+  </div>
+</div>
 <main>
   <div id="status">Loading...</div>
   <div class="grid" id="grid"></div>
@@ -56,8 +73,23 @@ function isVip(x){
   // Telegram/megaup links = free titles (IPZZ 965, JQJ 007, START 684).
   return !(x.resource_links && x.resource_links.length);
 }
+function stripHtml(h){
+  const el=document.createElement('div'); el.innerHTML=h;
+  el.querySelectorAll('br').forEach(b=>b.replaceWith('\n'));
+  el.querySelectorAll('p').forEach(p=>p.append('\n'));
+  return (el.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
+}
+function openDetail(x){
+  document.getElementById('dimg').src=x.img;
+  document.getElementById('dtitle').textContent=x.t;
+  document.getElementById('ddate').textContent=x.d;
+  document.getElementById('dsyn').textContent=x.s||'';
+  document.getElementById('detail').hidden=false;
+  document.getElementById('detail').scrollTop=0;
+}
+document.getElementById('back').onclick=()=>{document.getElementById('detail').hidden=true;};
 function normalize(x){
-  return {t:x.title||'', img:x.cover_img||'', c:(x.country&&x.country.name)||'', d:(x.created_at||'').slice(0,10)};
+  return {t:x.title||'', img:x.cover_img||'', c:(x.country&&x.country.name)||'', d:(x.created_at||'').slice(0,10), s:stripHtml(x.short_description||x.full_description||'')};
 }
 async function fetchLive(){
   let page=1, last=1, out=[];
@@ -110,6 +142,7 @@ function render(reset){
     t.appendChild(b);
     const d=document.createElement('div'); d.className='d'; d.textContent=x.d;
     card.append(img,t,d);
+    card.onclick=()=>openDetail(x);
     frag.appendChild(card);
   }
   grid.appendChild(frag);
