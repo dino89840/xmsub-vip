@@ -35,7 +35,11 @@ main{padding:14px}
 .card .t{padding:8px;font-size:13px;line-height:1.35;word-break:break-word;min-height:44px}
 .card .d{padding:0 8px 8px;color:#8b8ba3;font-size:11px}
 .badge{display:inline-block;background:#f5c518;color:#111;font-weight:800;font-size:10px;border-radius:4px;padding:1px 5px;margin-left:5px;vertical-align:1px}
-#more{display:block;margin:22px auto;background:#e50914;color:#fff;border:0;border-radius:999px;padding:12px 30px;font-size:15px;font-weight:700;cursor:pointer}
+#pager{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center;margin:22px auto}
+#pager button{background:#171722;border:1px solid #3a3a4d;color:#ddd;border-radius:999px;padding:9px 14px;font-size:14px;cursor:pointer;min-width:42px}
+#pager button.active{background:#e50914;border-color:#e50914;color:#fff;font-weight:700}
+#pager button:disabled{opacity:.35;cursor:default}
+#pager .dots{color:#9a9ab0;padding:0 2px}
 #status{text-align:center;color:#9a9ab0;padding:26px 10px}
 #fast{position:fixed;inset:0;z-index:50;background:#0b0b10;overflow-y:auto;padding:16px}
 #fast[hidden]{display:none}
@@ -87,14 +91,14 @@ main{padding:14px}
 <main>
   <div id="status">Loading...</div>
   <div class="grid" id="grid"></div>
-  <button id="more" hidden>Load more</button>
+  <div id="pager"></div>
 </main>
 <script>
 const API='https://api.xxxmmsub.com/api/items';
-let ALL=[], VIPJP=[], VIPUSA=[], country='Japan', shown=0;
+let ALL=[], VIPJP=[], VIPUSA=[], country='Japan', curPage=1;
 const PAGE=60;
 const grid=document.getElementById('grid'), statusEl=document.getElementById('status'),
-      moreBtn=document.getElementById('more'), meta=document.getElementById('meta'), q=document.getElementById('q');
+      pager=document.getElementById('pager'), meta=document.getElementById('meta'), q=document.getElementById('q');
 
 function isVip(x){
   // True VIP ONLY on xxxmmsub = no resource_links at all (badge item ROE 583).
@@ -186,17 +190,21 @@ async function loadSource(url,cat,withImage){
       if(x.dapp&&x.dapp!==x.download&&x.dapp.includes('mediafire.com')) links.push(['MediaFire HD',x.dapp]);
       return {t:x.name||'',img:x.photo1||'',c:cat,d:'',s:x.info||'',links};
     });
+    items.reverse();
     if(cat==='VIPJP') VIPJP=items; else VIPUSA=items;
     if(country===cat) render(true);
   }catch(e){ if(country===cat) statusEl.textContent='Load failed. Please refresh.'; }
 }
 function render(reset){
-  if(reset){ shown=0; grid.innerHTML=''; }
+  if(reset) curPage=1;
   const list=filtered();
-  meta.textContent=list.length.toLocaleString()+' titles';
+  const pages=Math.max(1,Math.ceil(list.length/PAGE));
+  if(curPage>pages) curPage=pages;
+  meta.textContent=list.length.toLocaleString()+' titles \u00B7 '+curPage+' / '+pages;
   statusEl.style.display=list.length?'none':'block';
   if(!list.length && ALL.length) statusEl.textContent='No titles found.';
-  const slice=list.slice(shown,shown+PAGE);
+  grid.innerHTML='';
+  const slice=list.slice((curPage-1)*PAGE,curPage*PAGE);
   const frag=document.createDocumentFragment();
   for(const x of slice){
     const card=document.createElement('div'); card.className='card';
@@ -213,8 +221,34 @@ function render(reset){
     frag.appendChild(card);
   }
   grid.appendChild(frag);
-  shown+=slice.length;
-  moreBtn.hidden=shown>=list.length;
+  renderPager(pages);
+}
+function goPage(n){
+  curPage=n; render(false); window.scrollTo(0,0);
+}
+function renderPager(pages){
+  pager.innerHTML='';
+  if(pages<=1) return;
+  const mk=(label,page,opts={})=>{
+    const b=document.createElement('button'); b.textContent=label;
+    if(opts.active) b.className='active';
+    b.disabled=!!opts.disabled;
+    b.onclick=()=>goPage(page);
+    pager.appendChild(b);
+  };
+  mk('\u00AB',1,{disabled:curPage===1});
+  mk('\u2039',curPage-1,{disabled:curPage===1});
+  let nums=[];
+  for(let i=1;i<=pages;i++){
+    if(i===1||i===pages||Math.abs(i-curPage)<=2) nums.push(i);
+    else if(nums[nums.length-1]!=='\u2026') nums.push('\u2026');
+  }
+  for(const n of nums){
+    if(n==='\u2026'){ const sp=document.createElement('span'); sp.className='dots'; sp.textContent=n; pager.appendChild(sp); }
+    else mk(String(n),n,{active:n===curPage});
+  }
+  mk('\u203A',curPage+1,{disabled:curPage===pages});
+  mk('\u00BB',pages,{disabled:curPage===pages});
 }
 document.querySelectorAll('.tab').forEach(btn=>{
   btn.onclick=()=>{
@@ -227,7 +261,6 @@ document.querySelectorAll('.tab').forEach(btn=>{
   };
 });
 q.addEventListener('input',()=>render(true));
-moreBtn.onclick=()=>render(false);
 // Fast start checker
 const fastEl=document.getElementById('fast'), fsResult=document.getElementById('fsresult');
 document.getElementById('fasttab').onclick=()=>{
