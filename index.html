@@ -26,7 +26,10 @@ main{padding:14px}
 #dimg{width:100%;max-width:420px;display:block;margin:0 auto;border-radius:14px}
 #dtitle{font-size:24px;margin:18px 0 6px;text-align:center}
 #ddate{color:#8b8ba3;text-align:center;font-size:13px}
-#dsyn{white-space:pre-wrap;line-height:1.7;font-size:16px;margin-top:18px}
+#dsyn{white-space:pre-wrap;line-height:1.7;font-size:16px;margin-top:10px}
+#dsynhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:18px}
+#dsynhead[hidden]{display:none}
+#dsynlabel{font-size:16px;font-weight:700}
 #dlinks{margin-top:20px;display:flex;flex-direction:column;gap:10px}
 .mfrow{display:flex;gap:8px;align-items:center;background:#15151f;border:1px solid #262633;border-radius:12px;padding:10px}
 .mfrow .mfurl{flex:1;min-width:0;font-size:13px;color:#9ecbff;word-break:break-all}
@@ -75,6 +78,7 @@ main{padding:14px}
     <img id="dimg" alt="">
     <h2 id="dtitle"></h2>
     <div id="ddate"></div>
+    <div id="dsynhead" hidden><span id="dsynlabel"></span><button id="dsyncopy" class="copybtn">Copy</button></div>
     <p id="dsyn"></p>
     <div id="dlinks"></div>
   </div>
@@ -113,6 +117,11 @@ function stripHtml(h){
   el.querySelectorAll('p').forEach(p=>p.append('\n'));
   return (el.textContent||'').replace(/\n{3,}/g,'\n\n').trim();
 }
+async function copyText(text,btn){
+  try{ await navigator.clipboard.writeText(text); }
+  catch(e){ const ta=document.createElement('textarea'); ta.value=text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  btn.textContent='Copied'; setTimeout(()=>btn.textContent='Copy',1500);
+}
 function openDetail(x){
   const bd=document.getElementById('dbackdrop');
   if(x.bd){ bd.onerror=()=>{bd.hidden=true;}; bd.src=x.bd; bd.hidden=false; } else { bd.removeAttribute('src'); bd.hidden=true; }
@@ -120,17 +129,22 @@ function openDetail(x){
   document.getElementById('dtitle').textContent=x.t;
   document.getElementById('ddate').textContent=x.d;
   document.getElementById('dsyn').textContent=x.s||'';
+  const synHead=document.getElementById('dsynhead');
+  const showSynCopy=(x.c==='VIPJP'||x.c==='VIPUSA')&&!!(x.s||'').trim();
+  synHead.hidden=!showSynCopy;
+  if(showSynCopy){
+    document.getElementById('dsynlabel').textContent='\u1021\u100A\u103D\u103E\u1014\u103A\u1038';
+    const synBtn=document.getElementById('dsyncopy');
+    synBtn.textContent='Copy';
+    synBtn.onclick=()=>copyText(x.s,synBtn);
+  }
   const dl=document.getElementById('dlinks'); dl.innerHTML='';
   for(const [label,url] of (x.links||[])){
     const row=document.createElement('div'); row.className='mfrow';
     const lab=document.createElement('span'); lab.className='mflabel'; lab.textContent=label;
     const u=document.createElement('span'); u.className='mfurl'; u.textContent=url;
     const btn=document.createElement('button'); btn.className='copybtn'; btn.textContent='Copy';
-    btn.onclick=async()=>{
-      try{ await navigator.clipboard.writeText(url); }
-      catch(e){ const ta=document.createElement('textarea'); ta.value=url; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-      btn.textContent='Copied'; setTimeout(()=>btn.textContent='Copy',1500);
-    };
+    btn.onclick=()=>copyText(url,btn);
     row.append(lab,u,btn); dl.appendChild(row);
   }
   document.getElementById('detail').hidden=false;
