@@ -55,6 +55,7 @@ main{padding:14px}
     <button class="tab" data-c="China">China</button>
     <button class="tab" data-c="Other">USA</button>
     <button class="tab" data-c="VIPJP">VIP JP</button>
+    <button class="tab" data-c="VIPUSA">VIP USA</button>
     <button class="tab" id="fasttab">Fast Start</button>
   </div>
   <div class="row">
@@ -90,7 +91,7 @@ main{padding:14px}
 </main>
 <script>
 const API='https://api.xxxmmsub.com/api/items';
-let ALL=[], VIPJP=[], country='Japan', shown=0;
+let ALL=[], VIPJP=[], VIPUSA=[], country='Japan', shown=0;
 const PAGE=60;
 const grid=document.getElementById('grid'), statusEl=document.getElementById('status'),
       moreBtn=document.getElementById('more'), meta=document.getElementById('meta'), q=document.getElementById('q');
@@ -169,22 +170,25 @@ async function load(){
 }
 function filtered(){
   const s=q.value.trim().toLowerCase();
-  const src=country==='VIPJP'?VIPJP:ALL;
+  const src=country==='VIPJP'?VIPJP:(country==='VIPUSA'?VIPUSA:ALL);
   return src.filter(x=>x.c===country && (!s || x.t.toLowerCase().includes(s)));
 }
 function repairJson(s){let out='',inStr=false,esc=false;for(const ch of s){if(inStr){if(esc){out+=ch;esc=false;}else if(ch==='\\'){out+=ch;esc=true;}else if(ch==='"'){out+=ch;inStr=false;}else if(ch==='\n'){out+='\\n';}else if(ch==='\r'){out+='\\r';}else if(ch==='\t'){out+='\\t';}else if(ch.charCodeAt(0)<32){}else out+=ch;}else{out+=ch;if(ch==='"')inStr=true;}}return out;}
-async function loadVipJp(){
+async function loadSource(url,cat,withImage){
   try{
-    const r=await fetch('https://raw.githubusercontent.com/htet12098/vipjp/refs/heads/main/2');
+    const r=await fetch(url);
     if(!r.ok) throw new Error('HTTP '+r.status);
     const arr=JSON.parse(repairJson(await r.text()));
-    VIPJP=arr.filter(x=>(x.download||'').includes('mediafire.com')).map(x=>{
-      const links=[['MediaFire SD',x.download]];
+    const items=arr.filter(x=>(x.download||'').includes('mediafire.com')).map(x=>{
+      const links=[];
+      if(withImage&&x.photo1) links.push(['Image',x.photo1]);
+      links.push(['MediaFire SD',x.download]);
       if(x.dapp&&x.dapp!==x.download&&x.dapp.includes('mediafire.com')) links.push(['MediaFire HD',x.dapp]);
-      return {t:x.name||'',img:x.photo1||'',c:'VIPJP',d:'',s:x.info||'',links};
+      return {t:x.name||'',img:x.photo1||'',c:cat,d:'',s:x.info||'',links};
     });
-    if(country==='VIPJP') render(true);
-  }catch(e){ if(country==='VIPJP') statusEl.textContent='Load failed. Please refresh.'; }
+    if(cat==='VIPJP') VIPJP=items; else VIPUSA=items;
+    if(country===cat) render(true);
+  }catch(e){ if(country===cat) statusEl.textContent='Load failed. Please refresh.'; }
 }
 function render(reset){
   if(reset){ shown=0; grid.innerHTML=''; }
@@ -201,7 +205,7 @@ function render(reset){
     img.onerror=()=>{img.style.visibility='hidden';};
     const t=document.createElement('div'); t.className='t';
     t.textContent=x.t;
-    const b=document.createElement('span'); b.className='badge'; b.textContent=x.c==='VIPJP'?'MF':'VIP';
+    const b=document.createElement('span'); b.className='badge'; b.textContent=(x.c==='VIPJP'||x.c==='VIPUSA')?'MF':'VIP';
     t.appendChild(b);
     const d=document.createElement('div'); d.className='d'; d.textContent=x.d;
     card.append(img,t,d);
@@ -294,7 +298,8 @@ document.getElementById('fsfile').addEventListener('change',async e=>{
   showFs(checkBoxes(buf));
 });
 load();
-loadVipJp();
+loadSource('https://raw.githubusercontent.com/htet12098/vipjp/refs/heads/main/2','VIPJP',false);
+loadSource('https://raw.githubusercontent.com/htet12098/usa/refs/heads/main/2','VIPUSA',true);
 </script>
 </body>
 </html>
